@@ -79,7 +79,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {greeting}
         </h1>
         <p className="mt-1 text-sm text-[#675C80] dark:text-[#9E95B5]">
-          Qu&apos;est-ce qu&apos;on écoute ce soir ?
+          Qu&apos;est-ce qu&apos;on regarde ce soir ?
         </p>
       </div>
 
@@ -104,8 +104,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <p className="mt-1.5 text-xs sm:text-sm text-violet-200/80">
               Électro douce &amp; synthés · {tracks.filter((t) => Boolean(t.audioBlob)).length}{' '}
               {tracks.filter((t) => Boolean(t.audioBlob)).length > 1
-                ? 'morceaux hors-ligne'
-                : 'morceau hors-ligne'}
+                ? 'clips hors-ligne'
+                : 'clip hors-ligne'}
             </p>
           </div>
 
@@ -185,7 +185,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 Importer depuis YouTube
               </p>
               <p className="mt-0.5 text-xs text-[#675C80] dark:text-[#9E95B5]">
-                Téléchargez en MP3 ou M4A hors-ligne
+                Téléchargez vos clips vidéo MP4 hors-ligne
               </p>
             </div>
           </button>
@@ -210,7 +210,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {rotationTracks.length === 0 ? (
           <div className="rounded-2xl bg-[#F3EEFC] dark:bg-[#151221] border border-[#E3DAF4] dark:border-white/8 p-6 text-center">
             <p className="text-sm text-[#675C80] dark:text-[#9E95B5]">
-              Aucun morceau enregistré hors-ligne pour le moment.
+              Aucun clip enregistré hors-ligne pour le moment.
             </p>
             <button
               type="button"

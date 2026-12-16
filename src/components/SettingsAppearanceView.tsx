@@ -253,7 +253,7 @@ export const SettingsAppearanceView: React.FC<SettingsAppearanceViewProps> = ({
             )}
             <span>{isOnline ? 'Connexion active' : 'Mode hors-ligne actif'}</span>
           </span>
-          <span className="font-mono-nums">{tracks.length} morceaux locaux</span>
+          <span className="font-mono-nums">{tracks.length} clips locaux</span>
         </div>
 
         <PWAInstallButton />
@@ -265,7 +265,7 @@ export const SettingsAppearanceView: React.FC<SettingsAppearanceViewProps> = ({
                 Mises à jour de l&apos;application
               </p>
               <p className="text-[11px] text-[#675C80] dark:text-[#9E95B5]">
-                Vos morceaux hors-ligne et playlists sont conservés lors des mises à jour.
+                Vos clips hors-ligne et playlists sont conservés lors des mises à jour.
               </p>
             </div>
             {updateAvailable ? (
@@ -305,12 +305,12 @@ export const SettingsAppearanceView: React.FC<SettingsAppearanceViewProps> = ({
                 className="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Vider les morceaux hors-ligne</span>
+                <span>Vider les clips hors-ligne</span>
               </button>
             ) : (
               <div className="flex items-center gap-2 w-full justify-between">
                 <span className="text-xs text-[#161224] dark:text-[#F8F7FC]">
-                  Supprimer les {tracks.length} morceaux ?
+                  Supprimer les {tracks.length} clips ?
                 </span>
                 <div className="flex items-center gap-2">
                   <button

@@ -148,7 +148,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </p>
             )}
             <p className="mt-2 font-mono-nums text-xs text-[#675C80] dark:text-[#9E95B5]">
-              {playlistTracks.length} {playlistTracks.length > 1 ? 'morceaux' : 'morceau'}
+              {playlistTracks.length} {playlistTracks.length > 1 ? 'clips' : 'clip'}
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-3">
               {playlistTracks.length > 0 && (
@@ -167,7 +167,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 className="min-h-[44px] px-4 py-2 rounded-xl border border-[#E3DAF4] dark:border-white/12 bg-white dark:bg-[#171324] text-sm font-medium text-[#161224] dark:text-[#F8F7FC] flex items-center gap-2 cursor-pointer"
               >
                 <Plus className="w-4 h-4 text-[#6D38C5] dark:text-[#C4B5FD]" />
-                <span>Ajouter un morceau</span>
+                <span>Ajouter un clip</span>
               </button>
             </div>
           </div>
@@ -176,7 +176,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         {playlistTracks.length === 0 ? (
           <div className="rounded-2xl bg-[#F2ECFC] dark:bg-[#151221] border border-[#E3DAF4] dark:border-white/8 p-10 text-center">
             <p className="text-sm text-[#675C80] dark:text-[#9E95B5]">
-              Aucun morceau dans cette playlist.
+              Aucun clip dans cette playlist.
             </p>
           </div>
         ) : (
@@ -252,7 +252,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <div className="mt-3 overflow-y-auto space-y-1.5 flex-1">
                 {availableToAdd.length === 0 ? (
                   <p className="py-8 text-center text-sm text-[#675C80] dark:text-[#9E95B5]">
-                    Tous vos morceaux sont déjà dans cette playlist.
+                    Tous vos clips sont déjà dans cette playlist.
                   </p>
                 ) : (
                   availableToAdd.map((track) => (
@@ -298,7 +298,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             Bibliothèque
           </h1>
           <p className="mt-1 text-sm text-[#675C80] dark:text-[#9E95B5] flex flex-wrap items-center gap-2">
-            <span className="font-mono-nums">{tracks.length} {tracks.length > 1 ? 'morceaux' : 'morceau'}</span>
+            <span className="font-mono-nums">{tracks.length} {tracks.length > 1 ? 'clips' : 'clip'}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono-nums">{formatBytes(totalBytes)} hors-ligne</span>
           </p>
@@ -308,7 +308,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <input
             ref={fileInputRef}
             type="file"
-            accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.ogg,.flac,.aac,.webm,.opus,.mp4,.mov,.m4v"
+            accept="video/mp4,video/webm,.mp4,.mov,.m4v,.webm,audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac,.opus"
             multiple
             className="hidden"
             onChange={(e) => {
@@ -321,7 +321,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <input
             ref={attachInputRef}
             type="file"
-            accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.ogg,.flac,.aac,.webm,.opus,.mp4,.mov,.m4v"
+            accept="video/mp4,video/webm,.mp4,.mov,.m4v,.webm,audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac,.opus"
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];
@@ -338,7 +338,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             className="min-h-[42px] px-4 py-2 rounded-xl border border-[#E3DAF4] dark:border-white/12 bg-white dark:bg-[#171324] text-sm font-medium text-[#161224] dark:text-[#F8F7FC] hover:border-[#6D38C5]/40 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
           >
             <Upload className="w-4 h-4 text-[#6D38C5] dark:text-[#C4B5FD]" />
-            <span>Importer audio</span>
+            <span>Importer un clip</span>
           </button>
           {section === 'playlists' ? (
             <button
@@ -376,7 +376,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 : 'text-[#675C80] dark:text-[#9E95B5]'
             }`}
           >
-            Morceaux
+            Clips
           </button>
           <button
             type="button"
@@ -438,7 +438,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         <div className="rounded-2xl border-2 border-dashed border-[#6D38C5] dark:border-[#C4B5FD] bg-[#ECE4FA]/60 dark:bg-[#1E192D] p-8 text-center">
           <Upload className="w-8 h-8 text-[#6D38C5] dark:text-[#C4B5FD] mx-auto" />
           <p className="mt-2 font-display text-base font-semibold">
-            Déposez vos fichiers audio ici
+            Déposez vos clips vidéo ici
           </p>
         </div>
       )}
@@ -498,7 +498,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             Bibliothèque hors-ligne vide
           </h2>
           <p className="mt-2 text-sm text-[#675C80] dark:text-[#9E95B5] max-w-md mx-auto">
-            Téléchargez vos morceaux depuis YouTube ou importez des fichiers audio depuis votre appareil.
+            Téléchargez vos clips vidéo MP4 depuis YouTube ou importez des fichiers vidéo depuis votre appareil.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <button
@@ -513,7 +513,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               onClick={() => fileInputRef.current?.click()}
               className="min-h-[44px] px-5 py-2.5 rounded-xl border border-[#E3DAF4] dark:border-white/12 bg-white dark:bg-[#1D182C] text-sm font-medium cursor-pointer"
             >
-              Importer audio
+              Importer un clip
             </button>
           </div>
         </div>
@@ -634,8 +634,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         <button
                           type="button"
                           onClick={() => void onRetryOfflineDownload(track)}
-                          title="Télécharger ce morceau YouTube hors-ligne"
-                          aria-label={`Télécharger ${track.title} hors-ligne`}
+                          title="Télécharger ce clip YouTube en MP4 hors-ligne"
+                          aria-label={`Télécharger le clip ${track.title} hors-ligne`}
                           className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-[#6D38C5] dark:text-[#C4B5FD] hover:bg-[#ECE4FA] dark:hover:bg-white/10 cursor-pointer"
                         >
                           <Download className="w-4 h-4" />
@@ -647,8 +647,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           setAttachTargetId(track.id);
                           attachInputRef.current?.click();
                         }}
-                        title="Joindre un fichier audio pour écouter hors-ligne"
-                        aria-label={`Joindre un fichier audio à ${track.title}`}
+                        title="Joindre un fichier vidéo pour regarder hors-ligne"
+                        aria-label={`Joindre un fichier vidéo à ${track.title}`}
                         className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-[#8A7FA3] hover:text-[#6D38C5] dark:hover:text-[#C4B5FD] cursor-pointer"
                       >
                         <Upload className="w-4 h-4" />

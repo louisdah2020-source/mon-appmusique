@@ -20,7 +20,6 @@ import {useAudioPlayer} from './hooks/useAudioPlayer';
 import {useOnlineStatus} from './hooks/useOnlineStatus';
 import {
   attachAudioFileToTrack,
-  downloadAudiusTrack,
   downloadYouTubeTrack,
   importLocalAudioFiles,
   saveYouTubeStreamTrack,
@@ -176,7 +175,7 @@ export default function App() {
           trackIds: pl.trackIds.filter((id) => id !== trackId),
         })),
       );
-      showToast('Morceau supprimé du stockage hors-ligne.');
+      showToast('Clip supprimé du stockage hors-ligne.');
     },
     [player, showToast],
   );
@@ -186,21 +185,21 @@ export default function App() {
     setTracks([]);
     player.syncLibrary([]);
     setPlaylists((prev) => prev.map((pl) => ({...pl, trackIds: []})));
-    showToast('Stockage audio vidé.');
+    showToast('Stockage hors-ligne vidé.');
   }, [player, showToast]);
 
   const handleImportFiles = useCallback(
     async (files: FileList | File[]) => {
       const imported = await importLocalAudioFiles(files);
       if (imported.length === 0) {
-        showToast('Aucun fichier audio compatible sélectionné.');
+        showToast('Aucun fichier vidéo ou média compatible sélectionné.');
         return;
       }
       setTracks((prev) => [...imported, ...prev]);
       setActiveTab('library');
       setShowSettings(false);
       showToast(
-        `${imported.length} ${imported.length > 1 ? 'morceaux importés' : 'morceau importé'} hors-ligne.`,
+        `${imported.length} ${imported.length > 1 ? 'clips importés' : 'clip importé'} hors-ligne.`,
       );
     },
     [showToast],
@@ -221,7 +220,7 @@ export default function App() {
   );
 
   const handleStartDownload = useCallback(
-    async (item: YouTubeResult, format: AudioQualityFormat) => {
+    async (item: YouTubeResult, format: AudioQualityFormat = 'mp4') => {
       setDownloads((prev) => ({
         ...prev,
         [item.id]: {
@@ -235,52 +234,6 @@ export default function App() {
           bytesTotal: 0,
         },
       }));
-
-      if (item.source === 'audius') {
-        try {
-          const saved = await downloadAudiusTrack(item, (loaded, total, pct) => {
-            setDownloads((prev) => ({
-              ...prev,
-              [item.id]: {
-                ...prev[item.id],
-                status: pct >= 99 ? 'saving' : 'downloading',
-                progress: Math.max(15, pct),
-                bytesLoaded: loaded,
-                bytesTotal: total,
-              },
-            }));
-          });
-          setTracks((prev) => {
-            const withoutDup = prev.filter((t) => t.id !== saved.id);
-            return [saved, ...withoutDup];
-          });
-          setDownloads((prev) => ({
-            ...prev,
-            [item.id]: {
-              ...prev[item.id],
-              status: 'done',
-              progress: 100,
-            },
-          }));
-          showToast(
-          isVideoTrack(saved)
-            ? `« ${saved.title} » (clip MP4) téléchargé hors-ligne.`
-            : `« ${saved.title} » téléchargé hors-ligne.`,
-        );
-        } catch (err) {
-          const e = err as Error;
-          setDownloads((prev) => ({
-            ...prev,
-            [item.id]: {
-              ...prev[item.id],
-              status: 'error',
-              progress: 0,
-              errorMessage: e.message || 'Échec du téléchargement MP3.',
-            },
-          }));
-        }
-        return;
-      }
 
       try {
         const saved = await downloadYouTubeTrack(item, format, (loaded, total, pct) => {
@@ -568,7 +521,7 @@ export default function App() {
             </div>
             {recentDownloads.length === 0 ? (
               <p className="text-xs text-[#675C80] dark:text-[#9E95B5]">
-                Aucun téléchargement récent. Utilisez l&apos;onglet Explorer pour ajouter des morceaux YouTube hors-ligne.
+                Aucun téléchargement récent. Utilisez l&apos;onglet Explorer pour ajouter des clips YouTube hors-ligne.
               </p>
             ) : (
               <div className="space-y-2">
