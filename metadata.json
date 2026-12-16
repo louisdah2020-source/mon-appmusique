@@ -1,0 +1,6 @@
+{
+  "name": "Onde — Lecteur Musical Hors-Ligne",
+  "description": "Application musicale hors-ligne : recherchez, téléchargez depuis YouTube ou importez vos morceaux et écoutez-les sans connexion.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
