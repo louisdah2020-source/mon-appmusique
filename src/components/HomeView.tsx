@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import {exportTrackToDevice} from '../lib/audioImport';
 import {SILLAGE_ARTWORKS} from '../lib/db';
-import {formatDuration} from '../lib/format';
+import {formatDuration, isVideoTrack} from '../lib/format';
 import type {OfflinePlaylist, OfflineTrack} from '../types/music';
 import {TrackArtwork} from './TrackArtwork';
 
@@ -116,7 +116,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-white/12 hover:bg-white/20 text-xs font-medium text-white backdrop-blur-sm transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <DownloadCloud className="w-3.5 h-3.5 text-[#C4B5FD]" />
-              <span>Ajouter depuis YouTube</span>
+              <span>Télécharger un clip YouTube</span>
             </button>
 
             <button
@@ -270,6 +270,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         {track.artist}
                         <span className="mx-1.5" aria-hidden="true">·</span>
                         <span className="font-mono-nums">{formatDuration(track.durationSeconds)}</span>
+                        {isVideoTrack(track) && (
+                          <>
+                            <span className="mx-1.5" aria-hidden="true">·</span>
+                            <span>Clip {track.format.toUpperCase()}</span>
+                          </>
+                        )}
                         {!track.audioBlob && (
                           <>
                             <span className="mx-1.5" aria-hidden="true">·</span>

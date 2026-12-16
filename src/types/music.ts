@@ -54,5 +54,5 @@ export interface DownloadTask {
 
 export type NavTab = 'home' | 'explore' | 'library';
 export type RepeatMode = 'off' | 'all' | 'one';
-export type AudioQualityFormat = 'm4a' | 'mp3';
+export type AudioQualityFormat = 'mp4' | 'm4a' | 'mp3';
 export type ThemeMode = 'light' | 'dark';

@@ -17,7 +17,8 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import {formatBytes} from '../lib/format';
+import {exportTrackToDevice} from '../lib/audioImport';
+import {formatBytes, isVideoTrack} from '../lib/format';
 import {getYouTubeSessionHeaders} from '../lib/ytSession';
 import type {
   AudioQualityFormat,
@@ -73,7 +74,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 }) => {
   const [source, setSource] = useState<ExplorerSource>('youtube');
   const [query, setQuery] = useState('');
-  const [format, setFormat] = useState<AudioQualityFormat>('m4a');
+  const [format, setFormat] = useState<AudioQualityFormat>('mp4');
   const [results, setResults] = useState<YouTubeResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -268,7 +269,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           </h1>
           <p className="mt-1 text-sm text-[#675C80] dark:text-[#9E95B5]">
             {source === 'youtube'
-              ? 'Recherchez un morceau ou collez un lien YouTube pour le télécharger et l’écouter hors-ligne.'
+              ? 'Recherchez un clip ou collez un lien YouTube pour le télécharger en vidéo MP4 hors-ligne.'
               : 'Catalogue libre MP3 téléchargeable instantanément sans connexion.'}
           </p>
         </div>
@@ -301,6 +302,17 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
           {source === 'youtube' && (
             <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EFE8FA] dark:bg-[#171324] border border-[#E3DAF4] dark:border-white/8">
+              <button
+                type="button"
+                onClick={() => setFormat('mp4')}
+                className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  format === 'mp4'
+                    ? 'bg-white dark:bg-[#26203B] text-[#6D38C5] dark:text-[#C4B5FD] shadow-sm'
+                    : 'text-[#675C80] dark:text-[#9E95B5]'
+                }`}
+              >
+                Clip MP4
+              </button>
               <button
                 type="button"
                 onClick={() => setFormat('m4a')}
@@ -336,7 +348,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               <div className="flex items-center gap-2.5 text-xs sm:text-sm">
                 <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span className="font-medium text-[#161224] dark:text-[#F8F7FC]">
-                  YouTube connecté — Téléchargement audio hors-ligne actif ({format.toUpperCase()})
+                  YouTube connecté — Téléchargement hors-ligne actif ({format === 'mp4' ? 'Clip MP4' : format.toUpperCase()})
                 </span>
               </div>
               {ytAuth.connected && (
@@ -419,7 +431,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   Activer le téléchargement YouTube hors-ligne
                 </p>
                 <p className="text-xs text-[#675C80] dark:text-[#9E95B5]">
-                  YouTube bloque les téléchargements anonymes depuis ce serveur. Connectez votre compte une seule fois pour télécharger vos morceaux en {format.toUpperCase()} hors-ligne.
+                  YouTube bloque les téléchargements anonymes depuis ce serveur. Connectez votre compte une seule fois pour télécharger vos clips en {format === 'mp4' ? 'MP4 vidéo' : format.toUpperCase()} hors-ligne.
                 </p>
                 {ytAuth.error && (
                   <p className="text-xs text-rose-500 pt-1">{ytAuth.error}</p>
@@ -556,7 +568,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac,.webm,.opus"
+        accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.ogg,.flac,.aac,.webm,.opus,.mp4,.mov,.m4v"
         multiple
         className="hidden"
         onChange={(e) => {
@@ -650,7 +662,13 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               item.source === 'audius'
                 ? audiusTrackMap.get(item.id)
                 : youtubeTrackMap.get(item.id);
-            const hasOfflineAudio = Boolean(savedTrack?.audioBlob);
+            const hasOfflineMedia = Boolean(savedTrack?.audioBlob);
+            const savedIsVideo = savedTrack ? isVideoTrack(savedTrack) : false;
+            const needsClipUpgrade =
+              item.source !== 'audius' &&
+              format === 'mp4' &&
+              hasOfflineMedia &&
+              !savedIsVideo;
             const task = downloads[item.id];
             const isBusy =
               task?.status === 'downloading' || task?.status === 'saving';
@@ -664,7 +682,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   type="button"
                   onClick={() => {
                     if (item.source === 'audius') {
-                      if (hasOfflineAudio) {
+                      if (hasOfflineMedia) {
                         onPlaySavedResult(item);
                       } else if (!isBusy && isOnline) {
                         onStartDownload(item, 'mp3');
@@ -719,15 +737,40 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>{task.progress}%</span>
                     </div>
-                  ) : hasOfflineAudio ? (
-                    <button
-                      type="button"
-                      onClick={() => onPlaySavedResult(item)}
-                      className="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-500/25 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>Écouter</span>
-                    </button>
+                  ) : hasOfflineMedia && savedTrack ? (
+                    <>
+                      {needsClipUpgrade ? (
+                        <button
+                          type="button"
+                          disabled={!isOnline}
+                          onClick={() => onStartDownload(item, 'mp4')}
+                          title="Télécharger le clip vidéo MP4"
+                          aria-label={`Télécharger le clip ${item.title} en MP4`}
+                          className="min-h-[40px] px-3 py-2 rounded-xl bg-[#ECE4FA] hover:bg-[#6D38C5] hover:text-white dark:bg-[#231D36] dark:hover:bg-[#C4B5FD] dark:hover:text-[#0E0B16] text-[#6D38C5] dark:text-[#C4B5FD] text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-40"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Clip MP4</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => exportTrackToDevice(savedTrack)}
+                          title={`Enregistrer le fichier ${savedTrack.format.toUpperCase()} sur votre appareil`}
+                          aria-label={`Enregistrer ${item.title} sur l'appareil`}
+                          className="min-h-[40px] min-w-[40px] px-2.5 py-2 rounded-xl bg-[#EFE8FA] hover:bg-[#E2D6F8] dark:bg-[#231D36] dark:hover:bg-[#2F2748] text-[#6D38C5] dark:text-[#C4B5FD] text-xs font-semibold transition-colors flex items-center justify-center cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onPlaySavedResult(item)}
+                        className="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-500/25 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>{savedIsVideo ? 'Regarder' : 'Écouter'}</span>
+                      </button>
+                    </>
                   ) : savedTrack ? (
                     <>
                       <button
@@ -758,7 +801,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       className="min-h-[40px] px-3 py-2 rounded-xl bg-[#ECE4FA] hover:bg-[#6D38C5] hover:text-white dark:bg-[#231D36] dark:hover:bg-[#C4B5FD] dark:hover:text-[#0E0B16] text-[#6D38C5] dark:text-[#C4B5FD] text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-40"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Hors-ligne</span>
+                      <span>{item.source !== 'audius' && format === 'mp4' ? 'Clip MP4' : 'Hors-ligne'}</span>
                     </button>
                   )}
                 </div>

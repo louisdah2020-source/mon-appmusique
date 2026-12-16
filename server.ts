@@ -378,6 +378,68 @@ function formatPlaysFr(plays: number): string {
   return `${plays} écoutes`;
 }
 
+function pipeStreamAsMp3(
+  sourceStream: Readable,
+  res: Response,
+  title: string,
+): void {
+  const ff = spawn(
+    'ffmpeg',
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-i',
+      'pipe:0',
+      '-vn',
+      '-c:a',
+      'libmp3lame',
+      '-b:a',
+      '192k',
+      '-f',
+      'mp3',
+      'pipe:1',
+    ],
+    {shell: false},
+  );
+
+  let settled = false;
+  ff.on('error', (err) => {
+    if (settled) return;
+    settled = true;
+    sourceStream.destroy();
+    if (!res.headersSent) {
+      res.status(501).json({
+        code: 'FFMPEG_UNAVAILABLE',
+        error:
+          'Conversion MP3 indisponible (ffmpeg absent sur ce serveur). Choisissez Clip MP4 ou M4A.',
+      });
+    } else {
+      res.end();
+    }
+    console.warn('ffmpeg spawn error:', err);
+  });
+
+  sourceStream.on('error', () => {
+    if (!settled) {
+      settled = true;
+      ff.kill('SIGKILL');
+    }
+  });
+  res.on('close', () => {
+    settled = true;
+    sourceStream.destroy();
+    ff.kill('SIGKILL');
+  });
+
+  res.setHeader('Content-Type', 'audio/mpeg');
+  res.setHeader('Content-Disposition', `attachment; filename="${title}.mp3"`);
+  res.setHeader('X-Track-Format', 'mp3');
+
+  sourceStream.pipe(ff.stdin);
+  ff.stdout.pipe(res);
+}
+
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
@@ -753,10 +815,18 @@ async function startServer() {
     }
   });
 
-  // Download audio from YouTube
+  // Download video clip (mp4) or audio (m4a / mp3) from YouTube
   app.get('/api/youtube/download', async (req: Request, res: Response) => {
     const videoId = typeof req.query.videoId === 'string' ? req.query.videoId.trim() : '';
-    const requestedFormat = req.query.format === 'mp3' ? 'mp3' : 'm4a';
+    const requestedFormat: 'mp4' | 'm4a' | 'mp3' =
+      req.query.format === 'mp3'
+        ? 'mp3'
+        : req.query.format === 'm4a'
+          ? 'm4a'
+          : 'mp4';
+    const isVideoRequest = requestedFormat === 'mp4';
+    const streamType: 'video+audio' | 'audio' = isVideoRequest ? 'video+audio' : 'audio';
+
     if (!VIDEO_ID_REGEX.test(videoId)) {
       res.status(400).json({error: 'Identifiant vidéo YouTube invalide.'});
       return;
@@ -771,7 +841,7 @@ async function startServer() {
       res.status(422).json({
         code: 'YOUTUBE_BOT_CHECK',
         error:
-          'Connectez votre compte YouTube pour télécharger les morceaux hors-ligne.',
+          'Connectez votre compte YouTube pour télécharger les clips hors-ligne.',
       });
       return;
     }
@@ -784,7 +854,7 @@ async function startServer() {
         res.status(422).json({
           code: 'YOUTUBE_BOT_CHECK',
           error:
-            'Connectez votre compte YouTube pour télécharger les morceaux hors-ligne.',
+            'Connectez votre compte YouTube pour télécharger les clips hors-ligne.',
         });
         return;
       }
@@ -792,7 +862,7 @@ async function startServer() {
         res.status(422).json({
           code: 'YOUTUBE_UNPLAYABLE',
           error:
-            'Flux audio direct indisponible pour cette vidéo (direct ou restriction).',
+            'Flux média direct indisponible pour cette vidéo (direct ou restriction).',
         });
         return;
       }
@@ -808,8 +878,8 @@ async function startServer() {
         : ['WEB'];
       let title = videoId;
       let webStream: ReadableStream<Uint8Array> | null = null;
-      let chosenMime = 'audio/mp4';
-      let chosenExt: 'm4a' | 'webm' = 'm4a';
+      let chosenMime = isVideoRequest ? 'video/mp4' : 'audio/mp4';
+      let chosenExt: 'mp4' | 'm4a' | 'webm' = isVideoRequest ? 'mp4' : 'm4a';
       let chosenLength: number | undefined;
       let lastClientErr: unknown = null;
 
@@ -834,29 +904,35 @@ async function startServer() {
           let chosenFormat: ReturnType<typeof info.chooseFormat> | null = null;
           try {
             chosenFormat = info.chooseFormat({
-              type: 'audio',
+              type: streamType,
               quality: 'best',
               format: 'mp4',
             });
           } catch {
             chosenFormat = info.chooseFormat({
-              type: 'audio',
+              type: streamType,
               quality: 'best',
               format: 'any',
             });
           }
 
           const isWebm = chosenFormat.mime_type.includes('webm');
-          chosenMime = isWebm ? 'audio/webm' : 'audio/mp4';
-          chosenExt = isWebm ? 'webm' : 'm4a';
+          chosenMime = isVideoRequest
+            ? isWebm
+              ? 'video/webm'
+              : 'video/mp4'
+            : isWebm
+              ? 'audio/webm'
+              : 'audio/mp4';
+          chosenExt = isWebm ? 'webm' : isVideoRequest ? 'mp4' : 'm4a';
           chosenLength = chosenFormat.content_length;
 
           webStream = await withTimeout(
             info.download({
               itag: chosenFormat.itag,
-              type: 'audio',
+              type: streamType,
             }),
-            12000,
+            15000,
             `Innertube stream ${client}`,
           );
           break;
@@ -877,36 +953,7 @@ async function startServer() {
       );
 
       if (requestedFormat === 'mp3') {
-        res.setHeader('Content-Type', 'audio/mpeg');
-        res.setHeader('Content-Disposition', `attachment; filename="${title}.mp3"`);
-        res.setHeader('X-Track-Format', 'mp3');
-
-        const ff = spawn(
-          'ffmpeg',
-          [
-            '-hide_banner',
-            '-loglevel',
-            'error',
-            '-i',
-            'pipe:0',
-            '-vn',
-            '-c:a',
-            'libmp3lame',
-            '-b:a',
-            '192k',
-            '-f',
-            'mp3',
-            'pipe:1',
-          ],
-          {shell: false},
-        );
-        nodeStream.on('error', () => ff.kill('SIGKILL'));
-        res.on('close', () => {
-          nodeStream.destroy();
-          ff.kill('SIGKILL');
-        });
-        nodeStream.pipe(ff.stdin);
-        ff.stdout.pipe(res);
+        pipeStreamAsMp3(nodeStream, res, title);
         return;
       }
 
@@ -935,7 +982,7 @@ async function startServer() {
         res.status(422).json({
           code: 'YOUTUBE_BOT_CHECK',
           error:
-            'Connectez votre compte YouTube pour télécharger les morceaux hors-ligne.',
+            'Connectez votre compte YouTube pour télécharger les clips hors-ligne.',
         });
         return;
       }
@@ -946,14 +993,18 @@ async function startServer() {
     try {
       const ytdl = createYtdlClient();
       const info = await withTimeout(ytdl.getInfo(ytUrl), 6000, 'ytdl getInfo');
-      const audioFormats = info.formats
-        .filter((f) => f.hasAudio && !f.hasVideo)
-        .sort((a, b) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
+      const candidates = isVideoRequest
+        ? info.formats
+            .filter((f) => f.hasAudio && f.hasVideo)
+            .sort((a, b) => (b.height || 0) - (a.height || 0))
+        : info.formats
+            .filter((f) => f.hasAudio && !f.hasVideo)
+            .sort((a, b) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
 
       const preferred =
-        audioFormats.find((f) => f.container === 'mp4') ||
-        audioFormats[0] ||
-        info.formats.find((f) => f.hasAudio);
+        candidates.find((f) => f.container === 'mp4') ||
+        candidates[0] ||
+        (isVideoRequest ? undefined : info.formats.find((f) => f.hasAudio));
 
       if (preferred) {
         const title = sanitizeFilename(info.videoDetails.title || videoId);
@@ -963,43 +1014,19 @@ async function startServer() {
         });
 
         if (requestedFormat === 'mp3') {
-          res.setHeader('Content-Type', 'audio/mpeg');
-          res.setHeader('Content-Disposition', `attachment; filename="${title}.mp3"`);
-          res.setHeader('X-Track-Format', 'mp3');
-
-          const ff = spawn(
-            'ffmpeg',
-            [
-              '-hide_banner',
-              '-loglevel',
-              'error',
-              '-i',
-              'pipe:0',
-              '-vn',
-              '-c:a',
-              'libmp3lame',
-              '-b:a',
-              '192k',
-              '-f',
-              'mp3',
-              'pipe:1',
-            ],
-            {shell: false},
-          );
-
-          sourceStream.on('error', () => ff.kill('SIGKILL'));
-          res.on('close', () => {
-            sourceStream.destroy();
-            ff.kill('SIGKILL');
-          });
-          sourceStream.pipe(ff.stdin);
-          ff.stdout.pipe(res);
+          pipeStreamAsMp3(sourceStream, res, title);
           return;
         }
 
         const isWebm = preferred.container === 'webm';
-        const ext = isWebm ? 'webm' : 'm4a';
-        const mime = isWebm ? 'audio/webm' : 'audio/mp4';
+        const ext = isWebm ? 'webm' : isVideoRequest ? 'mp4' : 'm4a';
+        const mime = isVideoRequest
+          ? isWebm
+            ? 'video/webm'
+            : 'video/mp4'
+          : isWebm
+            ? 'audio/webm'
+            : 'audio/mp4';
         res.setHeader('Content-Type', mime);
         res.setHeader('Content-Disposition', `attachment; filename="${title}.${ext}"`);
         res.setHeader('X-Track-Format', ext);
@@ -1016,7 +1043,7 @@ async function startServer() {
         res.status(422).json({
           code: 'YOUTUBE_BOT_CHECK',
           error:
-            'YouTube bloque l’extraction audio depuis cette IP serveur (anti-bot).',
+            'YouTube bloque le téléchargement depuis cette IP serveur (anti-bot).',
         });
         return;
       }
@@ -1025,7 +1052,9 @@ async function startServer() {
 
     res.status(502).json({
       code: 'DOWNLOAD_FAILED',
-      error: 'Échec du téléchargement audio depuis YouTube.',
+      error: isVideoRequest
+        ? 'Échec du téléchargement du clip vidéo depuis YouTube.'
+        : 'Échec du téléchargement audio depuis YouTube.',
     });
   });
 

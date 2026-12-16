@@ -26,6 +26,7 @@ import {
   saveYouTubeStreamTrack,
 } from './lib/audioImport';
 import {applyAppUpdate, subscribePWAUpdate} from './lib/pwaUpdate';
+import {isVideoTrack} from './lib/format';
 import {
   clearAllTracks,
   DEFAULT_COVERS,
@@ -261,7 +262,11 @@ export default function App() {
               progress: 100,
             },
           }));
-          showToast(`« ${saved.title} » téléchargé hors-ligne.`);
+          showToast(
+          isVideoTrack(saved)
+            ? `« ${saved.title} » (clip MP4) téléchargé hors-ligne.`
+            : `« ${saved.title} » téléchargé hors-ligne.`,
+        );
         } catch (err) {
           const e = err as Error;
           setDownloads((prev) => ({
@@ -303,7 +308,11 @@ export default function App() {
             progress: 100,
           },
         }));
-        showToast(`« ${saved.title} » téléchargé hors-ligne.`);
+        showToast(
+          isVideoTrack(saved)
+            ? `« ${saved.title} » (clip MP4) téléchargé hors-ligne.`
+            : `« ${saved.title} » téléchargé hors-ligne.`,
+        );
       } catch (err) {
         const e = err as Error & {code?: string};
         const alreadySaved = tracks.some((t) => t.youtubeId === item.id);
@@ -367,7 +376,7 @@ export default function App() {
         viewsText: '',
         source: 'youtube',
       };
-      await handleStartDownload(item, 'm4a');
+      await handleStartDownload(item, 'mp4');
     },
     [handleStartDownload],
   );
@@ -732,6 +741,7 @@ export default function App() {
         onCycleRepeat={player.cycleRepeat}
         onToggleLike={handleToggleLike}
         onSelectQueueTrack={(track) => player.playTrack(track, player.queue)}
+        onAttachVideoHost={player.attachVideoHost}
       />
 
       {/* Mobile 3-Tab Bottom Navigation (matches Figma Screen 1: Accueil, Explorer, Bibliothèque) */}

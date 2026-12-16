@@ -1,8 +1,11 @@
-import React, {useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   ChevronDown,
+  Download,
+  Film,
   Heart,
   ListMusic,
+  Maximize2,
   MoreHorizontal,
   Pause,
   Play,
@@ -14,7 +17,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import {formatDuration} from '../lib/format';
+import {exportTrackToDevice} from '../lib/audioImport';
+import {formatDuration, isVideoTrack} from '../lib/format';
 import type {OfflineTrack, RepeatMode} from '../types/music';
 import {TrackArtwork} from './TrackArtwork';
 
@@ -40,6 +44,7 @@ interface PlayerBarProps {
   onCycleRepeat: () => void;
   onToggleLike: (track: OfflineTrack) => void;
   onSelectQueueTrack: (track: OfflineTrack) => void;
+  onAttachVideoHost: (host: HTMLElement | null) => void;
 }
 
 function generateWaveformBars(seedId: string, count = 48): number[] {
@@ -80,10 +85,25 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   onCycleRepeat,
   onToggleLike,
   onSelectQueueTrack,
+  onAttachVideoHost,
 }) => {
   const [expanded, setExpanded] = useState(false);
   const [showFullQueue, setShowFullQueue] = useState(false);
   const waveformRef = useRef<HTMLDivElement | null>(null);
+  const videoHostRef = useRef<HTMLDivElement | null>(null);
+  const videoFrameRef = useRef<HTMLDivElement | null>(null);
+
+  const isVideo = currentTrack ? isVideoTrack(currentTrack) : false;
+
+  useEffect(() => {
+    if (expanded && !showFullQueue && isVideo && videoHostRef.current) {
+      onAttachVideoHost(videoHostRef.current);
+      return () => {
+        onAttachVideoHost(null);
+      };
+    }
+    onAttachVideoHost(null);
+  }, [expanded, showFullQueue, isVideo, currentTrack?.id, onAttachVideoHost]);
 
   const safeDuration = duration > 0 ? duration : 1;
   const progressRatio = Math.min(1, Math.max(0, currentTime / safeDuration));
@@ -135,9 +155,11 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                 </p>
                 <p className="font-display text-xs font-semibold text-[#161224] dark:text-[#F8F7FC] mt-0.5">
                   {currentTrack.audioBlob
-                    ? currentTrack.source === 'youtube'
-                      ? 'YouTube Hors-ligne'
-                      : 'Lecture hors-ligne'
+                    ? isVideo
+                      ? 'Clip MP4 hors-ligne'
+                      : currentTrack.source === 'youtube'
+                        ? 'YouTube Hors-ligne'
+                        : 'Lecture hors-ligne'
                     : 'YouTube · En ligne'}
                 </p>
               </div>
@@ -208,18 +230,47 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="max-w-md mx-auto w-full flex flex-col items-center">
-                {/* Large Artwork */}
-                <div className="relative w-full aspect-square max-w-[320px] sm:max-w-[350px]">
-                  <div className="hidden dark:block absolute -inset-4 rounded-3xl bg-[#7C3AED]/25 blur-2xl pointer-events-none" />
-                  <TrackArtwork
-                    track={currentTrack}
-                    className="relative w-full h-full rounded-3xl shadow-2xl border border-[#E3DAF4] dark:border-white/10"
-                  />
-                </div>
+              <div className={`${isVideo ? 'max-w-2xl' : 'max-w-md'} mx-auto w-full flex flex-col items-center`}>
+                {/* Large Video Stage or Artwork */}
+                {isVideo ? (
+                  <div
+                    ref={videoFrameRef}
+                    className="relative w-full aspect-video max-h-[46vh] rounded-2xl overflow-hidden bg-black shadow-2xl border border-[#E3DAF4] dark:border-white/10 group"
+                  >
+                    <div
+                      ref={videoHostRef}
+                      onClick={onTogglePlay}
+                      className="w-full h-full cursor-pointer"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const el = videoFrameRef.current;
+                        if (!el) return;
+                        if (document.fullscreenElement) {
+                          void document.exitFullscreen();
+                        } else {
+                          void el.requestFullscreen?.();
+                        }
+                      }}
+                      aria-label="Plein écran vidéo"
+                      className="absolute bottom-3 right-3 w-9 h-9 rounded-xl bg-black/60 text-white hover:bg-black/80 flex items-center justify-center opacity-85 hover:opacity-100 transition-opacity cursor-pointer"
+                    >
+                      <Maximize2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="relative w-full aspect-square max-w-[320px] sm:max-w-[350px]">
+                    <div className="hidden dark:block absolute -inset-4 rounded-3xl bg-[#7C3AED]/25 blur-2xl pointer-events-none" />
+                    <TrackArtwork
+                      track={currentTrack}
+                      className="relative w-full h-full rounded-3xl shadow-2xl border border-[#E3DAF4] dark:border-white/10"
+                    />
+                  </div>
+                )}
 
-                {/* Title, Artist & Like */}
-                <div className="mt-7 w-full flex items-center justify-between gap-4">
+                {/* Title, Artist, Save & Like */}
+                <div className="mt-7 w-full flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <h2 className="font-display text-2xl font-bold tracking-tight truncate">
                       {currentTrack.title}
@@ -229,18 +280,31 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onToggleLike(currentTrack)}
-                    aria-label={currentTrack.liked ? 'Retirer des favoris' : 'Aimer'}
-                    className={`w-11 h-11 rounded-full border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                      currentTrack.liked
-                        ? 'border-[#6D38C5] bg-[#ECE4FA] text-[#6D38C5] dark:border-[#C4B5FD] dark:bg-[#C4B5FD]/15 dark:text-[#C4B5FD]'
-                        : 'border-[#E3DAF4] dark:border-white/15 text-[#675C80] dark:text-[#9E95B5] hover:text-[#161224] dark:hover:text-white'
-                    }`}
-                  >
-                    <Heart className={`w-5 h-5 ${currentTrack.liked ? 'fill-current' : ''}`} />
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {currentTrack.audioBlob && (
+                      <button
+                        type="button"
+                        onClick={() => exportTrackToDevice(currentTrack)}
+                        title={`Enregistrer (${currentTrack.format.toUpperCase()}) sur l'appareil`}
+                        aria-label={`Enregistrer ${currentTrack.title} sur l'appareil`}
+                        className="w-11 h-11 rounded-full border border-[#E3DAF4] dark:border-white/15 text-[#675C80] dark:text-[#9E95B5] hover:text-[#6D38C5] dark:hover:text-[#C4B5FD] flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <Download className="w-5 h-5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onToggleLike(currentTrack)}
+                      aria-label={currentTrack.liked ? 'Retirer des favoris' : 'Aimer'}
+                      className={`w-11 h-11 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                        currentTrack.liked
+                          ? 'border-[#6D38C5] bg-[#ECE4FA] text-[#6D38C5] dark:border-[#C4B5FD] dark:bg-[#C4B5FD]/15 dark:text-[#C4B5FD]'
+                          : 'border-[#E3DAF4] dark:border-white/15 text-[#675C80] dark:text-[#9E95B5] hover:text-[#161224] dark:hover:text-white'
+                      }`}
+                    >
+                      <Heart className={`w-5 h-5 ${currentTrack.liked ? 'fill-current' : ''}`} />
+                    </button>
+                  </div>
                 </div>
 
                 {playbackError && (
@@ -428,18 +492,30 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                 </p>
               </div>
             </button>
-            <button
-              type="button"
-              onClick={onTogglePlay}
-              aria-label={isPlaying ? 'Pause' : 'Lecture'}
-              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-[#161224] dark:text-[#F8F7FC] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer shrink-0"
-            >
-              {isPlaying ? (
-                <Pause className="w-5 h-5 fill-current" />
-              ) : (
-                <Play className="w-5 h-5 fill-current ml-0.5" />
+            <div className="flex items-center gap-1.5 shrink-0">
+              {isVideo && (
+                <button
+                  type="button"
+                  onClick={() => setExpanded(true)}
+                  className="min-h-[34px] px-2.5 rounded-xl bg-[#6D38C5] dark:bg-[#C4B5FD] text-white dark:text-[#0E0B16] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Film className="w-3 h-3" />
+                  <span>Clip</span>
+                </button>
               )}
-            </button>
+              <button
+                type="button"
+                onClick={onTogglePlay}
+                aria-label={isPlaying ? 'Pause' : 'Lecture'}
+                className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-[#161224] dark:text-[#F8F7FC] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer shrink-0"
+              >
+                {isPlaying ? (
+                  <Pause className="w-5 h-5 fill-current" />
+                ) : (
+                  <Play className="w-5 h-5 fill-current ml-0.5" />
+                )}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -595,9 +671,10 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
               <button
                 type="button"
                 onClick={() => setExpanded(true)}
-                className="min-h-[36px] px-3 rounded-xl bg-[#EFE8FA] dark:bg-[#1E192D] text-xs font-medium text-[#6D38C5] dark:text-[#C4B5FD] hover:opacity-85 cursor-pointer whitespace-nowrap"
+                className="min-h-[36px] px-3 rounded-xl bg-[#EFE8FA] dark:bg-[#1E192D] text-xs font-medium text-[#6D38C5] dark:text-[#C4B5FD] hover:opacity-85 cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
               >
-                En cours
+                {isVideo && <Film className="w-3.5 h-3.5" />}
+                <span>{isVideo ? 'Voir le clip' : 'En cours'}</span>
               </button>
             </div>
           </div>

@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {isVideoTrack} from '../lib/format';
 import type {OfflineTrack, RepeatMode} from '../types/music';
 
 interface UseAudioPlayerOptions {
@@ -97,7 +98,8 @@ function loadYouTubeIframeApi(): Promise<YTNamespace> {
 }
 
 export function useAudioPlayer(options?: UseAudioPlayerOptions) {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioRef = useRef<HTMLVideoElement | null>(null);
+  const offscreenVideoHostRef = useRef<HTMLDivElement | null>(null);
   const ytContainerRef = useRef<HTMLDivElement | null>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const ytReadyRef = useRef(false);
@@ -260,7 +262,11 @@ export function useAudioPlayer(options?: UseAudioPlayerOptions) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: target.title,
         artist: target.artist,
-        album: target.audioBlob ? 'DNL Hors-Ligne' : 'DNL · YouTube',
+        album: target.audioBlob
+          ? isVideoTrack(target)
+            ? 'DNL · Clip hors-ligne'
+            : 'DNL Hors-Ligne'
+          : 'DNL · YouTube',
         artwork: [{src: artworkSrc, sizes: '512x512', type: 'image/jpeg'}],
       });
     }
@@ -552,11 +558,27 @@ export function useAudioPlayer(options?: UseAudioPlayerOptions) {
     return () => window.clearInterval(timer);
   }, [isPlaying, currentTrack?.id]);
 
-  // Initialize single Audio element once
+  // Initialize single Media (Video/Audio) element once
   useEffect(() => {
-    const audio = new Audio();
+    const offscreenHost = document.createElement('div');
+    offscreenHost.setAttribute('aria-hidden', 'true');
+    offscreenHost.style.position = 'fixed';
+    offscreenHost.style.left = '-9999px';
+    offscreenHost.style.top = '0';
+    offscreenHost.style.width = '1px';
+    offscreenHost.style.height = '1px';
+    offscreenHost.style.opacity = '0';
+    offscreenHost.style.pointerEvents = 'none';
+    document.body.appendChild(offscreenHost);
+    offscreenVideoHostRef.current = offscreenHost;
+
+    const audio = document.createElement('video');
     audio.preload = 'metadata';
+    audio.playsInline = true;
+    audio.controls = false;
+    audio.className = 'w-full h-full object-contain bg-black';
     audio.volume = volume;
+    offscreenHost.appendChild(audio);
     audioRef.current = audio;
 
     const onTimeUpdate = () => {
@@ -657,6 +679,10 @@ export function useAudioPlayer(options?: UseAudioPlayerOptions) {
         ytContainerRef.current.remove();
         ytContainerRef.current = null;
       }
+      if (offscreenVideoHostRef.current) {
+        offscreenVideoHostRef.current.remove();
+        offscreenVideoHostRef.current = null;
+      }
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
       if (coverUrlRef.current) URL.revokeObjectURL(coverUrlRef.current);
     };
@@ -693,6 +719,17 @@ export function useAudioPlayer(options?: UseAudioPlayerOptions) {
     [currentTrack],
   );
 
+  const attachVideoHost = useCallback((host: HTMLElement | null) => {
+    const media = audioRef.current;
+    const target = host || offscreenVideoHostRef.current;
+    if (!media || !target || media.parentElement === target) return;
+    const wasPlaying = !media.paused;
+    target.appendChild(media);
+    if (wasPlaying && media.paused) {
+      void media.play().catch(() => {});
+    }
+  }, []);
+
   return {
     currentTrack,
     queue,
@@ -715,5 +752,6 @@ export function useAudioPlayer(options?: UseAudioPlayerOptions) {
     toggleShuffle,
     cycleRepeat,
     syncLibrary,
+    attachVideoHost,
   };
 }

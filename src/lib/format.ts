@@ -35,3 +35,16 @@ export function formatDateFr(timestamp: number): string {
     year: 'numeric',
   }).format(new Date(timestamp));
 }
+
+export function isVideoTrack(track: {
+  audioBlob?: Blob;
+  mimeType: string;
+  format: string;
+}): boolean {
+  if (!track.audioBlob) return false;
+  if (track.mimeType.startsWith('video/') && track.mimeType !== 'video/youtube') {
+    return true;
+  }
+  const fmt = track.format.toLowerCase();
+  return !track.mimeType.startsWith('audio/') && (fmt === 'mp4' || fmt === 'mov' || fmt === 'm4v');
+}

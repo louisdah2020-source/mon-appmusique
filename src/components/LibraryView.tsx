@@ -15,12 +15,12 @@ import {
 } from 'lucide-react';
 import {exportTrackToDevice} from '../lib/audioImport';
 import {DEFAULT_COVERS} from '../lib/db';
-import {formatBytes, formatDuration} from '../lib/format';
+import {formatBytes, formatDuration, isVideoTrack} from '../lib/format';
 import type {OfflinePlaylist, OfflineTrack} from '../types/music';
 import {TrackArtwork} from './TrackArtwork';
 
 type LibrarySection = 'tracks' | 'playlists';
-type TrackFilter = 'all' | 'offline' | 'liked' | 'youtube' | 'local';
+type TrackFilter = 'all' | 'video' | 'offline' | 'liked' | 'youtube' | 'local';
 
 interface LibraryViewProps {
   tracks: OfflineTrack[];
@@ -81,6 +81,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const filteredTracks = useMemo(() => {
     const q = query.trim().toLowerCase();
     return tracks.filter((t) => {
+      if (filter === 'video' && !isVideoTrack(t)) return false;
       if (filter === 'offline' && !t.audioBlob) return false;
       if (filter === 'liked' && !t.liked) return false;
       if (filter === 'youtube' && t.source !== 'youtube') return false;
@@ -307,7 +308,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <input
             ref={fileInputRef}
             type="file"
-            accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac,.webm,.opus"
+            accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.ogg,.flac,.aac,.webm,.opus,.mp4,.mov,.m4v"
             multiple
             className="hidden"
             onChange={(e) => {
@@ -320,7 +321,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <input
             ref={attachInputRef}
             type="file"
-            accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac,.webm,.opus"
+            accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.ogg,.flac,.aac,.webm,.opus,.mp4,.mov,.m4v"
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];
@@ -396,10 +397,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               {(
                 [
                   {id: 'all', label: 'Tous'},
+                  {id: 'video', label: 'Clips MP4'},
                   {id: 'offline', label: 'Hors-ligne'},
                   {id: 'liked', label: 'Favoris'},
                   {id: 'youtube', label: 'YouTube'},
-                  {id: 'local', label: 'MP3 / Locaux'},
+                  {id: 'local', label: 'Locaux'},
                 ] as const
               ).map((tab) => (
                 <button
@@ -570,7 +572,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       <span aria-hidden="true">·</span>
                       {track.audioBlob ? (
                         <>
-                          <span className="uppercase">{track.format}</span>
+                          <span className="uppercase">
+                            {isVideoTrack(track) ? `Clip ${track.format}` : track.format}
+                          </span>
                           <span aria-hidden="true" className="hidden sm:inline">·</span>
                           <span className="hidden sm:inline font-mono-nums">
                             {formatBytes(track.sizeBytes)}
@@ -618,6 +622,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     <button
                       type="button"
                       onClick={() => exportTrackToDevice(track)}
+                      title={`Enregistrer (${track.format.toUpperCase()}) sur l'appareil`}
                       aria-label={`Télécharger ${track.title}`}
                       className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-[#8A7FA3] hover:text-[#6D38C5] dark:hover:text-[#C4B5FD] cursor-pointer"
                     >

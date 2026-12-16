@@ -17,23 +17,32 @@ function parseArtistAndTitle(filename: string): {title: string; artist: string} 
   };
 }
 
-function readAudioDuration(blob: Blob): Promise<number> {
+function readMediaDuration(blob: Blob): Promise<number> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(blob);
-    const audio = new Audio();
-    audio.preload = 'metadata';
+    const isVideo = blob.type.startsWith('video/');
+    const media = document.createElement(isVideo ? 'video' : 'audio');
+    media.preload = 'metadata';
     const cleanup = () => URL.revokeObjectURL(url);
-    audio.onloadedmetadata = () => {
-      const dur = Number.isFinite(audio.duration) ? Math.round(audio.duration) : 0;
+    media.onloadedmetadata = () => {
+      const dur = Number.isFinite(media.duration) ? Math.round(media.duration) : 0;
       cleanup();
       resolve(dur);
     };
-    audio.onerror = () => {
+    media.onerror = () => {
       cleanup();
       resolve(0);
     };
-    audio.src = url;
+    media.src = url;
   });
+}
+
+function inferLocalMimeType(file: File, ext: string): string {
+  if (file.type) return file.type;
+  if (ext === 'mp4' || ext === 'm4v' || ext === 'mov') return 'video/mp4';
+  if (ext === 'webm') return 'video/webm';
+  if (ext === 'm4a') return 'audio/mp4';
+  return 'audio/mpeg';
 }
 
 export async function importLocalAudioFiles(files: FileList | File[]): Promise<OfflineTrack[]> {
@@ -42,12 +51,17 @@ export async function importLocalAudioFiles(files: FileList | File[]): Promise<O
 
   for (let i = 0; i < list.length; i++) {
     const file = list[i];
-    if (!file.type.startsWith('audio/') && !/\.(mp3|m4a|wav|ogg|flac|aac|webm|opus)$/i.test(file.name)) {
+    if (
+      !file.type.startsWith('audio/') &&
+      !file.type.startsWith('video/') &&
+      !/\.(mp3|m4a|wav|ogg|flac|aac|webm|opus|mp4|mov|m4v)$/i.test(file.name)
+    ) {
       continue;
     }
     const {title, artist} = parseArtistAndTitle(file.name);
-    const durationSeconds = await readAudioDuration(file);
     const ext = file.name.split('.').pop()?.toLowerCase() || 'audio';
+    const mimeType = inferLocalMimeType(file, ext);
+    const durationSeconds = await readMediaDuration(file);
     const coverFallback = DEFAULT_COVERS[i % DEFAULT_COVERS.length];
 
     const track: OfflineTrack = {
@@ -56,7 +70,7 @@ export async function importLocalAudioFiles(files: FileList | File[]): Promise<O
       artist,
       durationSeconds,
       sizeBytes: file.size,
-      mimeType: file.type || 'audio/mpeg',
+      mimeType,
       format: ext,
       audioBlob: file,
       coverUrlFallback: coverFallback,
@@ -95,7 +109,10 @@ export async function downloadYouTubeTrack(
 
   if (!response.ok) {
     let code = 'DOWNLOAD_FAILED';
-    let message = 'Impossible de télécharger ce morceau depuis YouTube.';
+    let message =
+      format === 'mp4'
+        ? 'Impossible de télécharger ce clip depuis YouTube.'
+        : 'Impossible de télécharger ce morceau depuis YouTube.';
     try {
       const errData = (await response.json()) as {code?: string; error?: string};
       if (errData.code) code = errData.code;
@@ -111,10 +128,12 @@ export async function downloadYouTubeTrack(
   const contentLengthHeader = response.headers.get('Content-Length');
   const totalBytes = contentLengthHeader ? Number(contentLengthHeader) : 0;
   const trackFormat = response.headers.get('X-Track-Format') || format;
-  const mimeType = response.headers.get('Content-Type') || (format === 'mp3' ? 'audio/mpeg' : 'audio/mp4');
+  const defaultMime =
+    format === 'mp4' ? 'video/mp4' : format === 'mp3' ? 'audio/mpeg' : 'audio/mp4';
+  const mimeType = response.headers.get('Content-Type') || defaultMime;
 
   if (!response.body) {
-    throw new Error('Flux audio vide.');
+    throw new Error('Flux média vide.');
   }
 
   const reader = response.body.getReader();
@@ -127,14 +146,17 @@ export async function downloadYouTubeTrack(
     if (value) {
       chunks.push(value);
       loaded += value.byteLength;
-      const pct = totalBytes > 0 ? Math.min(99, Math.round((loaded / totalBytes) * 100)) : 50;
+      const pct =
+        totalBytes > 0
+          ? Math.min(99, Math.round((loaded / totalBytes) * 100))
+          : Math.min(95, 15 + Math.round(loaded / 262144) * 3);
       onProgress(loaded, totalBytes, pct);
     }
   }
 
   const audioBlob = new Blob(chunks as BlobPart[], {type: mimeType});
   if (audioBlob.size < 1024) {
-    throw new Error('Le fichier audio téléchargé est invalide ou vide.');
+    throw new Error('Le fichier téléchargé est invalide ou vide.');
   }
 
   // Fetch thumbnail blob locally for 100% offline cover display
@@ -151,7 +173,7 @@ export async function downloadYouTubeTrack(
   }
 
   const measuredDuration =
-    item.durationSeconds > 0 ? item.durationSeconds : await readAudioDuration(audioBlob);
+    item.durationSeconds > 0 ? item.durationSeconds : await readMediaDuration(audioBlob);
 
   const track: OfflineTrack = {
     id: `yt-${item.id}`,
@@ -272,7 +294,7 @@ export async function downloadAudiusTrack(
   const measuredDuration =
     item.durationSeconds > 0
       ? item.durationSeconds
-      : await readAudioDuration(audioBlob);
+      : await readMediaDuration(audioBlob);
 
   const track: OfflineTrack = {
     id: `audius-${item.id}`,
@@ -300,12 +322,15 @@ export async function attachAudioFileToTrack(
   trackId: string,
   file: File,
 ): Promise<OfflineTrack | undefined> {
-  const ext = file.name.split('.').pop()?.toLowerCase() || 'mp3';
-  const durationSeconds = await readAudioDuration(file);
+  const ext = file.name.split('.').pop()?.toLowerCase() || 'mp4';
+  const mimeType = inferLocalMimeType(file, ext);
+  const durationSeconds = await readMediaDuration(
+    file.type ? file : new Blob([file], {type: mimeType}),
+  );
   const patch: Partial<Omit<OfflineTrack, 'id'>> = {
     audioBlob: file,
     sizeBytes: file.size,
-    mimeType: file.type || 'audio/mpeg',
+    mimeType,
     format: ext,
   };
   if (durationSeconds > 0) {
